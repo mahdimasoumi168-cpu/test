@@ -1,0 +1,11 @@
+{
+  "name": "حضور و غیاب نت‌یار مهاجر",
+  "short_name": "نت‌یار حضور",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f6fb",
+  "theme_color": "#123b72",
+  "description": "سامانه حضور و غیاب هوشمند نت‌یار مهاجر"
+}
