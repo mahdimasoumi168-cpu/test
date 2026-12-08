@@ -124,6 +124,7 @@ function startGps(){
 }
 async function doCheckout(){if(!navigator.geolocation)return toast("GPS در دسترس نیست.");const b=$("checkoutBtn");b.disabled=true;b.textContent="در حال بررسی موقعیت…";navigator.geolocation.getCurrentPosition(async p=>{try{const d=await api("/api/attendance/checkout",{method:"POST",body:JSON.stringify({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy})});toast("خروج ثبت شد؛ سه دقیقه از زمان دکمه کسر شد.");stopGps();await renderEmployee();}catch(err){toast(err.message);b.disabled=false;b.textContent="ثبت خروج از کار";}},e=>{toast("برای خروج باید موقعیت GPS تأیید شود: "+e.message);b.disabled=false;b.textContent="ثبت خروج از کار";},{enableHighAccuracy:true,maximumAge:0,timeout:20000});}
 async function loadMe(){const d=await api("/api/me");me=d.user;if(!me){renderLogin();return;}if(me.must_change_password){renderChangePassword();return;}if(me.role==="admin")await renderAdmin();else await renderEmployee();}
-if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));\ndocument.addEventListener("visibilitychange",()=>{if(me&&me.role==="employee"){if(document.visibilityState==="visible"&&employeeStatus&&!employeeStatus.attendance)startGps();else stopGps();}});
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
+document.addEventListener("visibilitychange",()=>{if(me&&me.role==="employee"){if(document.visibilityState==="visible"&&employeeStatus&&!employeeStatus.attendance)startGps();else stopGps();}});
 (async()=>{try{await loadMe();}catch{renderLogin();}})();
 `;
