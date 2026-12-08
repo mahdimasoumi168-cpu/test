@@ -6,7 +6,7 @@ export const HTML = String.raw`<!doctype html>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles.css">
 <title>حضور و غیاب | نت‌یار مهاجر</title>
 </head>
-<body><div id="app"><div class="boot">در حال بارگذاری سامانه…</div></div><script src="/app.js" defer></script></body>
+<body><div id="app"><div class="boot">در حال بارگذاری سامانه…</div></div><script src="/app.js?v=20261208-876f8d1" defer></script></body>
 </html>`;
 
 export const CSS = String.raw`:root{font-family:Tahoma,"Vazirmatn",system-ui,sans-serif;color:#14243a;background:#f3f6fb;font-synthesis:none;--navy:#123b72;--blue:#2763ad;--muted:#64748b;--line:#e4eaf3;--green:#16845c;--red:#b42336;--amber:#9a6700}
