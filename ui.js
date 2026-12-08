@@ -2,7 +2,7 @@ export const HTML = String.raw`<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#123b72"><meta name="description" content="سامانه حضور و غیاب هوشمند نت‌یار مهاجر">
+<meta name="theme-color" content="#123b72"><meta name="description" content="سامانه حضور و غیاب هوشمند نت‌یار مهاجر"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="نت‌یار حضور"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles.css">
 <title>حضور و غیاب | نت‌یار مهاجر</title>
 </head>
@@ -33,7 +33,7 @@ let me = null, activeTab = "overview", gpsTimer = null, gpsStartTimeout = null, 
 const fa = new Intl.NumberFormat("fa-IR");
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function toast(msg){const old=$("toast");if(old)old.remove();const n=document.createElement("div");n.id="toast";n.className="toast";n.textContent=msg;document.body.appendChild(n);setTimeout(()=>n.remove(),3800);}
-function clock(v){if(!v)return "—";const d=new Date(v);return new Intl.DateTimeFormat("fa-IR",{hour:"2-digit",minute:"2-digit"}).format(d);}
+function clock(v){if(!v)return "—";const d=new Date(v);return new Intl.DateTimeFormat("fa-IR",{hour:"2-digit",minute:"2-digit",timeZone:officeTimezone}).format(d);}
 function longDate(v){if(!v)return "—";return new Intl.DateTimeFormat("fa-IR",{year:"numeric",month:"long",day:"numeric",timeZone:officeTimezone}).format(new Date(v+"T12:00:00Z"));}
 function minutes(v){v=Math.max(0,Number(v)||0);return fa.format(Math.floor(v/60))+" ساعت و "+fa.format(v%60)+" دقیقه";}
 function localMonth(){const p=new Intl.DateTimeFormat("en-CA",{timeZone:officeTimezone,year:"numeric",month:"2-digit"}).formatToParts(new Date());return p.find(x=>x.type==="year").value+"-"+p.find(x=>x.type==="month").value;}
