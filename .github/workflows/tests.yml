@@ -16,5 +16,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: بررسی نحو فایل‌های JavaScript
+        run: |
+          node --check ui.js
+          node --check worker.js
       - name: اجرای آزمون‌ها
         run: npm test
