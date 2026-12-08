@@ -85,7 +85,43 @@ let leave='<section class="card"><h2>درخواست مرخصی</h2><form id="lea
 shell("حساب کارمند","پنل شخصی",hero+notice+gps+out+sum+leave,"");if(row)stopGps();else startGps();if(row&&row.status==="open")$("checkoutBtn").onclick=doCheckout;$("leaveForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await api("/api/employee/leaves",{method:"POST",body:JSON.stringify({startDate:f.get("startDate"),endDate:f.get("endDate"),reason:f.get("reason")})});toast("درخواست مرخصی ثبت شد.");e.currentTarget.reset();loadMyLeaves();}catch(err){toast(err.message);}};loadMyLeaves();}catch(err){toast(err.message);}}
 async function loadMyLeaves(){try{const d=await api("/api/employee/leaves");$("myLeaves").innerHTML=leaveTable(d.leaves,false);}catch{}}
 function stopGps(){if(gpsTimer){clearInterval(gpsTimer);gpsTimer=null;}if(gpsStartTimeout){clearTimeout(gpsStartTimeout);gpsStartTimeout=null;}sendingGps=false;}
-function startGps(){stopGps();if(!navigator.geolocation){$("gpsText").textContent="این مرورگر GPS را پشتیبانی نمی‌کند.";return;}const tick=async()=>{if(document.visibilityState!=="visible"||sendingGps)return;sendingGps=true;navigator.geolocation.getCurrentPosition(async p=>{try{const d=await api("/api/gps/ping",{method:"POST",body:JSON.stringify({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy})});$("gpsBadge").textContent=d.message||d.state;$("gpsText").textContent=d.state==="checked_in"?"ورود شما به‌صورت خودکار ثبت شده است.":d.state==="pending"?"حضور پیوسته در محدوده در حال بررسی است؛ باقی‌مانده: "+fa.format(d.secondsRemaining||0)+" ثانیه":d.state==="no_shift"?"برای امروز شیفت فعالی ثبت نشده است.":d.state==="outside"?"در محدوده دفتر نیستید.":d.state==="not_in_shift"?"پایش GPS خارج از ساعت شیفت انجام نمی‌شود.":(d.message||"وضعیت GPS دریافت شد.");if(d.state==="checked_in"){stopGps();await renderEmployee();}}catch(err){$("gpsText").textContent=err.message;}finally{sendingGps=false;}},e=>{$("gpsText").textContent="دریافت موقعیت ناموفق بود: "+e.message+"؛ مجوز و روشن بودن GPS را بررسی کنید.";sendingGps=false;},{enableHighAccuracy:true,maximumAge:5000,timeout:15000});};tick();gpsTimer=setInterval(tick,12000);}
+function startGps(){
+  stopGps();
+  if(!employeeStatus||employeeStatus.attendance)return;
+  const win=employeeStatus.shiftWindow;
+  if(!win){$("gpsText").textContent="برای امروز شیفت فعالی ثبت نشده است؛ از مدیر بخواهید شیفت را تنظیم کند.";return;}
+  const startAt=Date.parse(win.startAt),endAt=Date.parse(win.endAt),now=Date.now();
+  if(now<startAt){
+    $("gpsBadge").textContent="در انتظار شروع شیفت";
+    $("gpsText").textContent="پایش موقعیت فقط از شروع شیفت اختصاصی شما آغاز می‌شود.";
+    gpsStartTimeout=setTimeout(startGps,Math.min(startAt-now+300,2147483647));
+    return;
+  }
+  if(now>endAt){
+    $("gpsBadge").textContent="پایان شیفت";
+    $("gpsText").textContent="ساعت شیفت امروز پایان یافته است؛ پایش GPS متوقف است.";
+    return;
+  }
+  if(!navigator.geolocation){$("gpsText").textContent="این مرورگر GPS را پشتیبانی نمی‌کند.";return;}
+  const tick=async()=>{
+    if(document.visibilityState!=="visible"||sendingGps)return;
+    sendingGps=true;
+    navigator.geolocation.getCurrentPosition(async p=>{
+      try{
+        const d=await api("/api/gps/ping",{method:"POST",body:JSON.stringify({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy})});
+        $("gpsBadge").textContent=d.message||d.state;
+        $("gpsText").textContent=d.state==="checked_in"?"ورود شما به‌صورت خودکار ثبت شده است.":d.state==="pending"?"حضور پیوسته در محدوده در حال بررسی است؛ باقی‌مانده: "+fa.format(d.secondsRemaining||0)+" ثانیه":d.state==="no_shift"?"برای امروز شیفت فعالی ثبت نشده است.":d.state==="outside"?"در محدوده دفتر نیستید.":d.state==="not_in_shift"?"پایش GPS خارج از ساعت شیفت انجام نمی‌شود.":(d.message||"وضعیت GPS دریافت شد.");
+        if(d.state==="checked_in"){stopGps();await renderEmployee();}
+      }catch(err){$("gpsText").textContent=err.message;}
+      finally{sendingGps=false;}
+    },e=>{
+      $("gpsText").textContent="دریافت موقعیت ناموفق بود: "+e.message+"؛ مجوز و روشن بودن GPS را بررسی کنید.";
+      sendingGps=false;
+    },{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+  };
+  tick();
+  gpsTimer=setInterval(tick,12000);
+}
 async function doCheckout(){if(!navigator.geolocation)return toast("GPS در دسترس نیست.");const b=$("checkoutBtn");b.disabled=true;b.textContent="در حال بررسی موقعیت…";navigator.geolocation.getCurrentPosition(async p=>{try{const d=await api("/api/attendance/checkout",{method:"POST",body:JSON.stringify({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy})});toast("خروج ثبت شد؛ سه دقیقه از زمان دکمه کسر شد.");stopGps();await renderEmployee();}catch(err){toast(err.message);b.disabled=false;b.textContent="ثبت خروج از کار";}},e=>{toast("برای خروج باید موقعیت GPS تأیید شود: "+e.message);b.disabled=false;b.textContent="ثبت خروج از کار";},{enableHighAccuracy:true,maximumAge:0,timeout:20000});}
 async function loadMe(){const d=await api("/api/me");me=d.user;if(!me){renderLogin();return;}if(me.must_change_password){renderChangePassword();return;}if(me.role==="admin")await renderAdmin();else await renderEmployee();}
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));\ndocument.addEventListener("visibilitychange",()=>{if(me&&me.role==="employee"){if(document.visibilityState==="visible"&&employeeStatus&&!employeeStatus.attendance)startGps();else stopGps();}});
