@@ -1,7 +1,7 @@
 /* نسخه نمایشی: این فایل جایگزین سرور، احراز هویت یا ثبت حضور عملیاتی نیست. */
 const CONFIG = {
-  officeLatitude: 32.6546,   // مختصات نمونه؛ مدیر باید مختصات واقعی دفتر را تنظیم کند.
-  officeLongitude: 51.6680,  // مختصات نمونه؛ تا زمان تنظیم، ثبت حضور واقعی ممنوع است.
+  officeLatitude: null,      // تا ثبت مختصات واقعی دفتر توسط مدیر، GPS اجازه ثبت ورود ندارد.
+  officeLongitude: null,     // مقدار ساختگی یا مختصات نمونه نباید مبنای حضور قرار گیرد.
   radiusMeters: 100,
   entryGraceMs: 3 * 60 * 1000,
   shiftStart: "08:00",
@@ -79,6 +79,12 @@ function cancelPendingEntry() {
 function onPosition(position) {
   const {latitude,longitude,accuracy} = position.coords;
   state.lastPosition = position;
+  if (!Number.isFinite(CONFIG.officeLatitude) || !Number.isFinite(CONFIG.officeLongitude)) {
+    $("gpsStatus").textContent = "مختصات واقعی دفتر هنوز توسط مدیر تنظیم نشده است";
+    $("distance").textContent = "غیرفعال";
+    $("gpsDot").classList.remove("active");
+    return;
+  }
   const d = distanceMeters(latitude,longitude,CONFIG.officeLatitude,CONFIG.officeLongitude);
   $("distance").textContent = Math.round(d)+" متر (دقت ±"+Math.round(accuracy)+"م)";
   $("lastCheck").textContent = fmt(new Date());
@@ -88,7 +94,15 @@ function onPosition(position) {
     state.insideSince = new Date(position.timestamp);
     log("ورود به محدوده تشخیص داده شد؛ بررسی پیوستگی ۳ دقیقه‌ای آغاز شد.");
     state.entryTimer = setTimeout(() => {
-      if (state.insideSince) beginEntry(state.insideSince);
+      const last = state.lastPosition;
+      if (!state.insideSince || !last || Date.now() - last.timestamp > 15000) {
+        cancelPendingEntry();
+        log("به‌دلیل تازه نبودن داده GPS، ورود ثبت نشد؛ بررسی باید دوباره انجام شود.");
+        return;
+      }
+      const stillInside = distanceMeters(last.coords.latitude,last.coords.longitude,CONFIG.officeLatitude,CONFIG.officeLongitude) <= CONFIG.radiusMeters;
+      if (stillInside) beginEntry(state.insideSince);
+      else cancelPendingEntry();
     }, CONFIG.entryGraceMs);
   } else if (d > CONFIG.radiusMeters && !state.adjustedEntry) {
     if (state.insideSince) log("پیش از تکمیل ۳ دقیقه از محدوده خارج شدید؛ شمارش ورود لغو شد.");
