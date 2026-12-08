@@ -253,38 +253,63 @@ async function employeeList(env) {
   return users.map(u=>({...u,active:!!u.active,hourly_rate:Number(u.hourly_rate),shifts:byUser.get(u.id)||[]}));
 }
 async function gpsPing(env,user,body) {
-  const now = Date.now(), at = new Date(now).toISOString();
-  if (!validCoords(body)) return json({state:"invalid",message:"مختصات GPS معتبر نیست."},400);
-  const settings = publicSettings(await getSettings(env));
-  if (!settings.geofenceEnabled || settings.latitude===null || settings.longitude===null) return json({state:"not_configured",message:"مدیر هنوز محدوده واقعی دفتر را تنظیم نکرده است."});
-  if (Number(body.accuracy)>settings.accuracyLimit) return json({state:"low_accuracy",message:"دقت GPS برای ثبت حضور کافی نیست؛ مکان‌یابی دقیق‌تر را فعال کنید."});
-  const shift = await getShift(env,user.id,now,settings.timezone);
-  if (!shift.shift) return json({state:"no_shift",message:"برای امروز شیفت فعالی ثبت نشده است."});
-  const currentAttendance = await dbFirst(env,"SELECT id,status FROM attendance WHERE user_id=? AND work_date=?",user.id,shift.local.date);
-  if (currentAttendance && currentAttendance.status==="open") return json({state:"checked_in",message:"ورود امروز قبلاً ثبت شده است."});
-  if (currentAttendance && currentAttendance.status!=="open") return json({state:"completed",message:"برای امروز حضور و خروج قبلاً ثبت شده است."});
-  if (now<shift.startEpoch || now>shift.endEpoch) {
+  const now=Date.now(), at=new Date(now).toISOString();
+  if(!validCoords(body))return json({state:"invalid",message:"مختصات GPS معتبر نیست."},400);
+  const settings=publicSettings(await getSettings(env));
+  if(!settings.geofenceEnabled||settings.latitude===null||settings.longitude===null)return json({state:"not_configured",message:"مدیر هنوز محدوده واقعی دفتر را تنظیم نکرده است."});
+  if(Number(body.accuracy)>settings.accuracyLimit)return json({state:"low_accuracy",message:"دقت GPS برای ثبت حضور کافی نیست؛ مکان‌یابی دقیق‌تر را فعال کنید."});
+  const shift=await getShift(env,user.id,now,settings.timezone);
+  if(!shift.shift)return json({state:"no_shift",message:"برای امروز شیفت فعالی ثبت نشده است."});
+  const current=await dbFirst(env,"SELECT * FROM attendance WHERE user_id=? AND work_date=?",user.id,shift.local.date);
+  if(current&&current.status!=="open")return json({state:"completed",message:"حضور و خروج امروز قبلاً تکمیل شده است."});
+  if(now<shift.startEpoch||(!current&&now>shift.endEpoch)){
     await env.DB.prepare("INSERT INTO presence_state(user_id,inside_since,last_ping,state,updated_at) VALUES(?,NULL,NULL,'outside',?) ON CONFLICT(user_id) DO UPDATE SET inside_since=NULL,last_ping=NULL,state='outside',updated_at=excluded.updated_at").bind(user.id,at).run();
     return json({state:"not_in_shift",message:"پایش GPS خارج از ساعت شیفت انجام نمی‌شود."});
   }
-  const d = distanceMeters(Number(body.latitude),Number(body.longitude),settings.latitude,settings.longitude);
-  if (d>settings.radius) {
+  const d=distanceMeters(Number(body.latitude),Number(body.longitude),settings.latitude,settings.longitude);
+  const state=await dbFirst(env,"SELECT inside_since,last_ping,state FROM presence_state WHERE user_id=?",user.id);
+  if(current&&current.status==="open"){
+    if(d>settings.radius){
+      let outsideSince=state&&state.state==="outside_pending"&&state.inside_since?Date.parse(state.inside_since):null;
+      const lastPing=state&&state.last_ping?Date.parse(state.last_ping):null;
+      if(!outsideSince||!lastPing||now-lastPing>30000||now<lastPing){
+        await env.DB.prepare("INSERT INTO presence_state(user_id,inside_since,last_ping,state,updated_at) VALUES(?,?,?,'outside_pending',?) ON CONFLICT(user_id) DO UPDATE SET inside_since=excluded.inside_since,last_ping=excluded.last_ping,state='outside_pending',updated_at=excluded.updated_at")
+          .bind(user.id,at,at,at).run();
+        return json({state:"exit_pending",message:"خروج از محدوده تشخیص داده شد؛ برای جلوگیری از خطای GPS سه دقیقه بررسی می‌شود.",secondsRemaining:180});
+      }
+      const elapsed=now-outsideSince;
+      if(elapsed<EXIT_DEDUCTION_MS){
+        await env.DB.prepare("UPDATE presence_state SET last_ping=?,updated_at=? WHERE user_id=?").bind(at,at,user.id).run();
+        return json({state:"exit_pending",message:"حضور خارج از محدوده در حال تأیید است.",secondsRemaining:Math.max(0,Math.ceil((EXIT_DEDUCTION_MS-elapsed)/1000))});
+      }
+      const metrics=calculateMetrics(current.raw_entry,at,shift.startEpoch,shift.endEpoch,current.break_minutes);
+      await env.DB.prepare("UPDATE attendance SET raw_exit=?,calculated_exit=?,worked_minutes=?,late_minutes=?,overtime_minutes=?,early_leave_minutes=?,status='closed',updated_at=? WHERE id=? AND status='open'")
+        .bind(at,metrics.calculatedExit,metrics.workedMinutes,metrics.lateMinutes,metrics.overtimeMinutes,metrics.earlyLeaveMinutes,at,current.id).run();
+      const saved=await dbFirst(env,"SELECT status FROM attendance WHERE id=?",current.id);
+      await env.DB.prepare("UPDATE presence_state SET inside_since=NULL,last_ping=NULL,state='outside',updated_at=? WHERE user_id=?").bind(at,user.id).run();
+      if(saved&&saved.status==="closed")await audit(env,user.id,"gps_auto_checkout",current.id,{raw_exit:at,calculated_exit:metrics.calculatedExit,worked_minutes:metrics.workedMinutes});
+      return json({state:"checked_out",message:"خروج شما پس از تأیید سه دقیقه حضور خارج از محدوده، خودکار ثبت شد.",calculatedExit:metrics.calculatedExit});
+    }
+    await env.DB.prepare("INSERT INTO presence_state(user_id,inside_since,last_ping,state,updated_at) VALUES(?,NULL,?,'checked_in',?) ON CONFLICT(user_id) DO UPDATE SET inside_since=NULL,last_ping=excluded.last_ping,state='checked_in',updated_at=excluded.updated_at")
+      .bind(user.id,at,at).run();
+    return json({state:"checked_in",message:"حضور شما ثبت است؛ پایش خروج خودکار فعال است."});
+  }
+  if(d>settings.radius){
     await env.DB.prepare("INSERT INTO presence_state(user_id,inside_since,last_ping,state,updated_at) VALUES(?,NULL,NULL,'outside',?) ON CONFLICT(user_id) DO UPDATE SET inside_since=NULL,last_ping=NULL,state='outside',updated_at=excluded.updated_at").bind(user.id,at).run();
     return json({state:"outside",message:"بیرون از محدوده دفتر هستید."});
   }
-  const state = await dbFirst(env,"SELECT inside_since,last_ping,state FROM presence_state WHERE user_id=?",user.id);
-  let insideSince = state && state.inside_since ? Date.parse(state.inside_since) : null;
-  const lastPing = state && state.last_ping ? Date.parse(state.last_ping) : null;
-  if (!insideSince || !lastPing || now-lastPing>30000 || now<lastPing) insideSince=now;
-  const elapsed = now-insideSince;
-  if (elapsed>=ENTRY_GRACE_MS) {
-    const rawEntry = new Date(insideSince).toISOString();
-    const calculatedEntry = new Date(insideSince+ENTRY_GRACE_MS).toISOString();
+  let insideSince=state&&state.state==="pending"&&state.inside_since?Date.parse(state.inside_since):null;
+  const lastPing=state&&state.state==="pending"&&state.last_ping?Date.parse(state.last_ping):null;
+  if(!insideSince||!lastPing||now-lastPing>30000||now<lastPing)insideSince=now;
+  const elapsed=now-insideSince;
+  if(elapsed>=ENTRY_GRACE_MS){
+    const rawEntry=new Date(insideSince).toISOString();
+    const calculatedEntry=new Date(insideSince+ENTRY_GRACE_MS).toISOString();
     await env.DB.prepare("INSERT OR IGNORE INTO attendance(id,user_id,work_date,raw_entry,calculated_entry,break_minutes,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'open',?,?)")
       .bind(uuid(),user.id,shift.local.date,rawEntry,calculatedEntry,Number(shift.shift.break_minutes)||0,at,at).run();
-    const saved = await dbFirst(env,"SELECT id,status FROM attendance WHERE user_id=? AND work_date=?",user.id,shift.local.date);
-    await env.DB.prepare("INSERT INTO presence_state(user_id,inside_since,last_ping,state,updated_at) VALUES(?,?,?,'checked_in',?) ON CONFLICT(user_id) DO UPDATE SET last_ping=excluded.last_ping,state='checked_in',updated_at=excluded.updated_at")
-      .bind(user.id,rawEntry,at,at).run();
+    const saved=await dbFirst(env,"SELECT id,status FROM attendance WHERE user_id=? AND work_date=?",user.id,shift.local.date);
+    await env.DB.prepare("INSERT INTO presence_state(user_id,inside_since,last_ping,state,updated_at) VALUES(?,?,?,'checked_in',?) ON CONFLICT(user_id) DO UPDATE SET inside_since=NULL,last_ping=excluded.last_ping,state='checked_in',updated_at=excluded.updated_at")
+      .bind(user.id,null,at,at).run();
     await audit(env,user.id,"gps_auto_checkin",saved?saved.id:null,{work_date:shift.local.date,entry_at:calculatedEntry});
     return json({state:saved&&saved.status==="open"?"checked_in":"completed",message:"ورود کاری شما به‌صورت خودکار ثبت شد.",calculatedEntry});
   }
@@ -293,16 +318,11 @@ async function gpsPing(env,user,body) {
   return json({state:"pending",message:"حضور پیوسته در محدوده در حال بررسی است.",secondsRemaining:Math.max(0,Math.ceil((ENTRY_GRACE_MS-elapsed)/1000))});
 }
 async function checkout(env,user,body) {
-  const now=Date.now(), at=new Date(now).toISOString();
-  if (!validCoords(body)) return error("برای ثبت خروج، موقعیت مکانی معتبر لازم است.");
+  const now=Date.now(),at=new Date(now).toISOString();
   const settings=publicSettings(await getSettings(env));
-  if (!settings.geofenceEnabled || settings.latitude===null || settings.longitude===null) return error("محدوده دفتر توسط مدیر تنظیم نشده است.",409);
-  if (Number(body.accuracy)>settings.accuracyLimit) return error("دقت GPS کافی نیست؛ ثبت خروج انجام نشد.",409);
-  const d=distanceMeters(Number(body.latitude),Number(body.longitude),settings.latitude,settings.longitude);
-  if (d>settings.radius) return error("ثبت خروج فقط داخل محدوده دفتر امکان‌پذیر است.",409);
   const local=localParts(now,settings.timezone);
   const record=await dbFirst(env,"SELECT * FROM attendance WHERE user_id=? AND work_date=?",user.id,local.date);
-  if(!record || record.status!=="open") return error("ورود باز و ثبت‌شده‌ای برای امروز پیدا نشد.",409);
+  if(!record||record.status!=="open")return error("ورود باز و ثبت‌شده‌ای برای امروز پیدا نشد.",409);
   const shift=await getShift(env,user.id,now,settings.timezone);
   const shiftStart=shift.shift?shift.startEpoch:Date.parse(record.calculated_entry);
   const shiftEnd=shift.shift?shift.endEpoch:now;
