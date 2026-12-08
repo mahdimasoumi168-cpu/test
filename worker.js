@@ -167,43 +167,42 @@ function validCoords(body) {
 async function getMonthReport(env, month, userId = null) {
   if (!/^\\d{4}-\\d{2}$/.test(month)) throw new Error("ماه گزارش معتبر نیست.");
   const start = month + "-01";
-  const monthDate = new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),1));
-  const next = monthDate.toISOString().slice(0,10);
+  const monthEnd = new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10);
   const employees = userId
     ? await dbAll(env,"SELECT id user_id,display_name,hourly_rate FROM users WHERE role='employee' AND id=?",userId)
     : await dbAll(env,"SELECT id user_id,display_name,hourly_rate FROM users WHERE role='employee'");
   const attendance = userId
-    ? await dbAll(env,"SELECT * FROM attendance WHERE user_id=? AND work_date>=? AND work_date<?",userId,start,next)
-    : await dbAll(env,"SELECT * FROM attendance WHERE work_date>=? AND work_date<?",start,next);
+    ? await dbAll(env,"SELECT * FROM attendance WHERE user_id=? AND work_date>=? AND work_date<=?",userId,start,monthEnd)
+    : await dbAll(env,"SELECT * FROM attendance WHERE work_date>=? AND work_date<=?",start,monthEnd);
   const shifts = userId
-    ? await dbAll(env,"SELECT user_id,weekday,enabled FROM shifts WHERE user_id=?",userId)
-    : await dbAll(env,"SELECT user_id,weekday,enabled FROM shifts");
+    ? await dbAll(env,"SELECT user_id,weekday,start_time,end_time,break_minutes,enabled FROM shifts WHERE user_id=?",userId)
+    : await dbAll(env,"SELECT user_id,weekday,start_time,end_time,break_minutes,enabled FROM shifts");
   const leaves = userId
-    ? await dbAll(env,"SELECT user_id,start_date,end_date FROM leave_requests WHERE user_id=? AND status='approved' AND start_date<? AND end_date>=?",userId,next,start)
-    : await dbAll(env,"SELECT user_id,start_date,end_date FROM leave_requests WHERE status='approved' AND start_date<? AND end_date>=?",next,start);
+    ? await dbAll(env,"SELECT user_id,start_date,end_date FROM leave_requests WHERE user_id=? AND status='approved' AND start_date<=? AND end_date>=?",userId,monthEnd,start)
+    : await dbAll(env,"SELECT user_id,start_date,end_date FROM leave_requests WHERE status='approved' AND start_date<=? AND end_date>=?",monthEnd,start);
   const settings = await getSettings(env);
   const timezone = settings.timezone || "Asia/Tehran";
   const today = localParts(Date.now(),timezone).date;
-  const monthEnd = new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10);
-  const endDate = today < monthEnd ? today : monthEnd;
+  const reportThrough = today < monthEnd ? today : monthEnd;
   const attendanceByUser = new Map(), shiftsByUser = new Map(), leavesByUser = new Map();
   for (const r of attendance) {
     if (!attendanceByUser.has(r.user_id)) attendanceByUser.set(r.user_id,new Map());
     attendanceByUser.get(r.user_id).set(r.work_date,r);
   }
   for (const r of shifts) {
-    if (!shiftsByUser.has(r.user_id)) shiftsByUser.set(r.user_id,new Set());
-    if (Number(r.enabled)===1) shiftsByUser.get(r.user_id).add(Number(r.weekday));
+    if (!shiftsByUser.has(r.user_id)) shiftsByUser.set(r.user_id,new Map());
+    if (Number(r.enabled)===1) shiftsByUser.get(r.user_id).set(Number(r.weekday),r);
   }
   for (const r of leaves) {
     if (!leavesByUser.has(r.user_id)) leavesByUser.set(r.user_id,[]);
     leavesByUser.get(r.user_id).push(r);
   }
   const multiplier = asNum(settings.overtime_multiplier,1);
-  const output = employees.map(employee => {
+  const now = Date.now();
+  return employees.map(employee => {
     const row = {user_id:employee.user_id,display_name:employee.display_name,hourly_rate:asNum(employee.hourly_rate,0),days_present:0,scheduled_days:0,absent_days:0,leave_days:0,worked_minutes:0,late_minutes:0,overtime_minutes:0,estimated_pay:0};
     const present = attendanceByUser.get(employee.user_id) || new Map();
-    const activeDays = shiftsByUser.get(employee.user_id) || new Set();
+    const employeeShifts = shiftsByUser.get(employee.user_id) || new Map();
     const approvedLeaves = leavesByUser.get(employee.user_id) || [];
     for (const record of present.values()) {
       row.days_present += 1;
@@ -214,16 +213,21 @@ async function getMonthReport(env, month, userId = null) {
       const regular = Math.max(0,worked-overtime);
       row.estimated_pay += (regular*row.hourly_rate/60) + (overtime*row.hourly_rate*multiplier/60);
     }
-    if (endDate >= start) {
+    if (reportThrough >= start) {
       const cursor = new Date(start+"T12:00:00Z");
-      const limit = new Date(endDate+"T12:00:00Z");
+      const limit = new Date(reportThrough+"T12:00:00Z");
       while (cursor <= limit) {
         const date = cursor.toISOString().slice(0,10);
-        if (activeDays.has(cursor.getUTCDay())) {
-          row.scheduled_days += 1;
-          if (!present.has(date)) {
-            const onLeave = approvedLeaves.some(l=>l.start_date<=date&&l.end_date>=date);
-            if (onLeave) row.leave_days += 1; else row.absent_days += 1;
+        const scheduled = employeeShifts.get(cursor.getUTCDay());
+        if (scheduled) {
+          const shiftEnd = localDateTimeToEpoch(date,scheduled.end_time,timezone);
+          const isShiftComplete = date < today || (date === today && now >= shiftEnd);
+          if (isShiftComplete) {
+            row.scheduled_days += 1;
+            if (!present.has(date)) {
+              const onLeave = approvedLeaves.some(l=>l.start_date<=date&&l.end_date>=date);
+              if (onLeave) row.leave_days += 1; else row.absent_days += 1;
+            }
           }
         }
         cursor.setUTCDate(cursor.getUTCDate()+1);
@@ -231,7 +235,6 @@ async function getMonthReport(env, month, userId = null) {
     }
     return row;
   });
-  return output;
 }
 async function employeeStatus(env, user) {
   const settings = publicSettings(await getSettings(env));
