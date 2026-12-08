@@ -102,10 +102,10 @@ async function getAuth(request, env) {
   await env.DB.prepare("UPDATE sessions SET last_seen_at=? WHERE token_hash=?").bind(nowIso(), tokenHash).run();
   return { ...row, tokenHash };
 }
-async function requireAuth(request, env, role = null) {
+async function requireAuth(request, env, role = null, allowPasswordChange = false) {
   const user = await getAuth(request, env);
   if (!user) return { response: error("نشست شما معتبر نیست؛ دوباره وارد شوید.", 401) };
-  if (user.must_change_password) return { response: error("برای ادامه ابتدا رمز عبور خود را تغییر دهید.", 403) };
+  if (user.must_change_password && !allowPasswordChange) return { response: error("برای ادامه ابتدا رمز عبور خود را تغییر دهید.", 403) };
   if (role && user.role !== role) return { response: error("دسترسی لازم برای این عملیات را ندارید.", 403) };
   return { user };
 }
@@ -192,7 +192,7 @@ async function employeeStatus(env, user) {
   const today = shift.local.date;
   const attendance = await dbFirst(env,"SELECT * FROM attendance WHERE user_id=? AND work_date=?",user.id,today);
   const report = await getMonthReport(env,shift.local.year+"-"+shift.local.month,user.id);
-  return { officeConfigured:settings.geofenceEnabled && settings.latitude!==null && settings.longitude!==null, officeName:settings.officeName, radius:settings.radius, shift:shift.shift, attendance:attendance||null, month:report[0]||{days_present:0,worked_minutes:0,late_minutes:0,overtime_minutes:0,estimated_pay:0} };
+  return { officeConfigured:settings.geofenceEnabled && settings.latitude!==null && settings.longitude!==null, officeName:settings.officeName, radius:settings.radius, shift:shift.shift, shiftWindow:shift.shift?{startAt:new Date(shift.startEpoch).toISOString(),endAt:new Date(shift.endEpoch).toISOString()}:null, attendance:attendance||null, month:report[0]||{days_present:0,worked_minutes:0,late_minutes:0,overtime_minutes:0,estimated_pay:0} };
 }
 async function employeeList(env) {
   const users = await dbAll(env,"SELECT id,username,display_name,active,hourly_rate,created_at FROM users WHERE role='employee' ORDER BY active DESC,display_name");
@@ -310,7 +310,7 @@ async function handleApi(request,env) {
     return json({user:u?{id:u.id,username:u.username,display_name:u.display_name,role:u.role,must_change_password:!!u.must_change_password,hourly_rate:Number(u.hourly_rate)}:null});
   }
 
-  const auth=await requireAuth(request,env);
+  const auth=await requireAuth(request,env,null,path==="/api/auth/change-password");
   if(auth.response)return auth.response;
   const user=auth.user;
 
