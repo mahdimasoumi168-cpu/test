@@ -20,5 +20,6 @@ jobs:
         run: |
           node --check ui.js
           node --check worker.js
+          node --input-type=module -e 'import { CLIENT } from "./ui.js"; new Function(CLIENT);'
       - name: اجرای آزمون‌ها
         run: npm test
