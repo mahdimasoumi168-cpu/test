@@ -1,0 +1,10 @@
+{
+  "name": "netyar-attendance",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "سامانه حضور و غیاب هوشمند نت‌یار مهاجر",
+  "scripts": {
+    "test": "node --test"
+  }
+}
