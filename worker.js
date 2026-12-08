@@ -490,7 +490,7 @@ export default {
         "X-Frame-Options":"DENY",
         "Referrer-Policy":"strict-origin-when-cross-origin",
         "Permissions-Policy":"geolocation=(self)",
-        "Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        "Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         "Cache-Control":"no-store"
       };
       if (url.pathname === "/" || url.pathname === "/index.html") return new Response(HTML,{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
