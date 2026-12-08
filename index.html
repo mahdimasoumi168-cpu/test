@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123b72">
+  <meta name="description" content="سامانه حضور و غیاب هوشمند نت‌یار مهاجر">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <title>حضور و غیاب | نت‌یار مهاجر</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark">ن</div>
+    <div><strong>نت‌یار مهاجر</strong><small>سامانه حضور و غیاب</small></div>
+    <span class="demo-tag">نسخه اولیه</span>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <p class="eyebrow">پنل کارمند</p>
+      <h1>وضعیت حضور امروز</h1>
+      <p>ثبت ورود با تشخیص محدوده GPS و ثبت خروج با تأیید کارمند</p>
+    </section>
+
+    <section class="notice" role="status">
+      <strong>توجه: نسخه نمایشی</strong>
+      <span>این نسخه هنوز به سرور و حساب کاربری متصل نیست. اطلاعات فقط روی همین مرورگر ذخیره می‌شود و برای محاسبه حقوق یا حضور واقعی استفاده نشود.</span>
+    </section>
+
+    <section class="card status-card">
+      <div class="card-heading">
+        <div><span class="muted">وضعیت موقعیت مکانی</span><h2 id="gpsStatus">در انتظار اجازه GPS</h2></div>
+        <span class="gps-dot" id="gpsDot"></span>
+      </div>
+      <div class="metric-row">
+        <div><span class="muted">فاصله از دفتر</span><strong id="distance">—</strong></div>
+        <div><span class="muted">آخرین بررسی</span><strong id="lastCheck">—</strong></div>
+      </div>
+      <button class="button secondary" id="enableGps">فعال‌سازی بررسی GPS</button>
+      <p class="hint">برای آزمایش GPS، صفحه باید باز بماند و دسترسی موقعیت مکانی مجاز باشد. پایش پس‌زمینه در PWA تضمین‌شده نیست.</p>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <span class="muted">شروع محاسباتی</span>
+        <strong class="big-value" id="startTime">ثبت نشده</strong>
+        <span class="hint">زمان ورود خام + ۳ دقیقه</span>
+      </article>
+      <article class="card">
+        <span class="muted">پایان محاسباتی</span>
+        <strong class="big-value" id="endTime">ثبت نشده</strong>
+        <span class="hint">زمان خروج خام − ۳ دقیقه</span>
+      </article>
+    </section>
+
+    <section class="card">
+      <div class="card-heading"><h2>ثبت خروج از کار</h2><span class="muted">با اقدام کارمند</span></div>
+      <p class="hint">با فشردن دکمه، زمان خام خروج ثبت و سه دقیقه از آن برای محاسبه پایان کار کم می‌شود.</p>
+      <button class="button danger" id="checkout" disabled>ثبت خروج از کار</button>
+      <p id="actionMessage" class="action-message" aria-live="polite">برای ثبت خروج ابتدا باید ورود معتبر ثبت شده باشد.</p>
+    </section>
+
+    <section class="card">
+      <h2>خلاصه محاسبات امروز</h2>
+      <div class="summary-line"><span>کارکرد محاسباتی</span><strong id="workDuration">—</strong></div>
+      <div class="summary-line"><span>تأخیر نسبت به شیفت آزمایشی ۰۸:۰۰</span><strong id="lateness">—</strong></div>
+      <div class="summary-line"><span>اضافه‌کاری نسبت به پایان شیفت ۱۶:۰۰</span><strong id="overtime">—</strong></div>
+    </section>
+
+    <section class="card">
+      <h2>رویدادهای امروز</h2>
+      <ol id="eventLog" class="event-log"><li class="muted">هنوز رویدادی ثبت نشده است.</li></ol>
+    </section>
+
+    <footer>نت‌یار مهاجر · نسخه پایه توسعه</footer>
+  </main>
+  <script src="./app.js"></script>
+</body>
+</html>
