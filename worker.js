@@ -529,7 +529,7 @@ function localMonthDefault(timeZone) {
   const p=localParts(Date.now(),timeZone);
   return p.year+"-"+p.month;
 }
-const SW = "const CACHE='ny-attendance-shell-v1';const FILES=['/','/styles.css','/app.js','/manifest.webmanifest','/icon.svg'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.origin!==self.location.origin||u.pathname.startsWith('/api/'))return;if(e.request.method==='GET')e.respondWith(fetch(e.request).catch(()=>caches.match(e.request).then(r=>r||caches.match('/'))));});";
+const SW = "const CACHE='ny-attendance-shell-v2';const FILES=['/','/styles.css','/app.js','/manifest.webmanifest','/icon.svg'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.origin!==self.location.origin||u.pathname.startsWith('/api/'))return;if(e.request.method==='GET')e.respondWith(fetch(e.request).catch(()=>caches.match(e.request).then(r=>r||caches.match('/'))));});";
 
 export default {
   async fetch(request, env) {
@@ -546,7 +546,7 @@ export default {
       };
       if (url.pathname === "/" || url.pathname === "/index.html") return new Response(HTML,{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
       if (url.pathname === "/styles.css") return new Response(CSS,{headers:{...headers,"Content-Type":"text/css; charset=utf-8","Cache-Control":"public, max-age=300"}});
-      if (url.pathname === "/app.js") return new Response(CLIENT,{headers:{...headers,"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"public, max-age=300"}});
+      if (url.pathname === "/app.js") return new Response(CLIENT,{headers:{...headers,"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store"}});
       if (url.pathname === "/manifest.webmanifest") return new Response(JSON.stringify({name:"حضور و غیاب نت‌یار مهاجر",short_name:"نت‌یار",lang:"fa",dir:"rtl",start_url:"/",display:"standalone",background_color:"#f3f6fb",theme_color:"#123b72",icons:[{src:"/icon.svg",sizes:"any",type:"image/svg+xml",purpose:"any"}]}),{headers:{...headers,"Content-Type":"application/manifest+json"}});
       if (url.pathname === "/icon.svg") return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#123b72"/><text x="256" y="350" font-size="300" text-anchor="middle" fill="#fff" font-family="Tahoma,sans-serif">ن</text></svg>',{headers:{...headers,"Content-Type":"image/svg+xml"}});
       if (url.pathname === "/sw.js") return new Response(SW,{headers:{...headers,"Content-Type":"application/javascript; charset=utf-8","Service-Worker-Allowed":"/"}});
