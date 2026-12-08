@@ -165,7 +165,7 @@ function validCoords(body) {
     Number.isFinite(Number(body.accuracy)) && Number(body.accuracy)>=0;
 }
 async function getMonthReport(env, month, userId = null) {
-  if (!/^\\d{4}-\\d{2}$/.test(month)) throw new Error("ماه گزارش معتبر نیست.");
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("ماه گزارش معتبر نیست.");
   const start = month + "-01";
   const monthEnd = new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10);
   const employees = userId
